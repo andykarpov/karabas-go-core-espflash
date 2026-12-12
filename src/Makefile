@@ -36,7 +36,7 @@ PAR_OPT = -ol high -xe n -mt 4
 # included or read by the sources, not in the prj
 INCLUDES = $(wildcard ../modules/rtl/mcu/*.vh) rtl/io/bt_qsin.vh
 
-ROMS = roms/ef.bin roms/atlas1.bin roms/atlas4.bin
+ROMS = roms/ef.bin roms/atlas1.bin roms/atlas4.bin roms/esp.bin
 
 .PHONY: all clean sw $(BOARDS) $(BOARDS:=-xst) $(BOARDS:=-impl) $(BOARDS:=-core) $(BOARDS:=-report) mini-coremode minig-coremode
 
