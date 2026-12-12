@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 "Karabas ESP Flash" (id `espflash`, `espflash.kg`): a core of the Karabas Go, Mini and Mini G (Xilinx Spartan-6 XC6SLX25 -2, ISE 14.7, XST) that flashes the on-board ESP8266 module with a built-in AT firmware (NonOS AT 1.7.6) through the ROM loader of the module, without a PC. Two ways, chosen by the user on screen: A = ROM loader protocol only at 115200; B = the esptool stub uploaded to the module RAM, 921600, deflated blocks, MD5 check.
 
-Status: started 2026-12-12; Ф1 merged, Ф2 (way A) done and bench-checked on a Mini, next Ф3 (way B). Docs, in Russian: `docs/PLAN.md` (decisions, boards, phases), `docs/BACKLOG.md`. Follow the phases; record a changed decision in PLAN.md.
+Status: started 2026-12-12; Ф1, Ф2 merged; Ф3 (way B) done and bench-checked on a Mini (7 s); next Ф4 (README, Mini G hotfix picture, release). Docs, in Russian: `docs/PLAN.md` (decisions, boards, phases), `docs/BACKLOG.md`. Follow the phases; record a changed decision in PLAN.md.
 
 Boards (netlists checked 2026-12-12, see PLAN.md): Go (all revs) and Mini rev C-F3 have ESP GPIO0 on FPGA K5 and RST on K6: the core enters the loader itself. Mini G has neither on the FPGA: RST is RP2040 GPIO29 (the firmware pulses it at every core load, after configuration), GPIO0 needs the hotfix wire to TP12 (FPGA P12). The core must detect and say when the board / wire does not fit.
 

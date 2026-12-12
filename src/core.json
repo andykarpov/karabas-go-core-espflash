@@ -1,7 +1,7 @@
 {
     "id": "espflash",
     "name": "Karabas ESP Flash",
-    "build": "26121203",
+    "build": "26121204",
     "visible": true,
     "type": "osd",
     "order": 251,
