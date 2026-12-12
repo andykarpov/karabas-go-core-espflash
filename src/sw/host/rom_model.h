@@ -14,6 +14,9 @@ typedef struct {
   int no_gpio0;            // 1: GPIO0 not wired to the FPGA (a Mini G without the TP12 wire): boots its firmware
   int booted;              // 1: the firmware reset the module before the core ran (Mini G): its boot log waits
   const char *gmr;         // the lines of AT+GMR (before OK); 0: the AT firmware is silent at 115200
+  const char *gmr_new;     // the lines of AT+GMR once the flash was written (0: as gmr)
+  int die_after;           // > 0: the module stops answering after that many FLASH_DATA blocks
+  int bad_block;           // > 0: FLASH_DATA number bad_block - 1 fails its first try (a checksum error)
 } model_cfg_t;
 
 void model_init(const model_cfg_t *cfg);   // a defaults copy: model_cfg_default()
@@ -21,3 +24,8 @@ model_cfg_t model_cfg_default(void);       // ESP-12 with 4 MB (0x1640EF), Espre
 void model_in(uint8_t c);                  // a byte from the host
 int model_out(void);                       // a byte to the host, -1 none (any speed)
 int model_commands(void);                  // the requests taken (with a valid frame)
+// the flash (4 MB, 0x00 at the start: what is not erased before a write stays wrong); FLASH_BEGIN erases like the
+// ROM (more than asked: esptool get_erase_size); a write into a part not erased since FLASH_BEGIN is counted
+const uint8_t *model_flash(void);
+int model_flash_errors(void);              // writes outside the erased area, bad sequence numbers, checksum errors
+int model_written(void);                   // FLASH_DATA blocks taken

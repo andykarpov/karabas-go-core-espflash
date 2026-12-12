@@ -4,12 +4,15 @@
 #include "bundle.h"
 #include "detect.h"
 #include "esp_hal.h"
+#include "flash.h"
 #include "scr.h"
 #include "util.h"
 
 det_result_t det;
 static int sel;            // the chosen way: 0 ROM loader, 1 esptool stub
 static const char *note;   // a line under the buttons
+static flash_result_t fres;
+static int flashed;        // 1: the screen shows the result of a flash (fres)
 
 static void kv(int r, const char *k, const char *v, int fg) {
   scr_text(2, r, k, C_DIM, C_NONE);
@@ -157,14 +160,82 @@ static void none_screen(void) {
   }
 }
 
+// ---------------------------------------------------------------- flashing: progress and result
+
+static char *kb(char *p, uint32_t bytes) { p = fmt_u(p, (bytes + 512) / 1024); return str_cpy(p, " KB"); }
+static char *hex_addr(char *p, uint32_t a) { p = str_cpy(p, "0x"); return fmt_hex(p, a, 5); }
+
+static void flash_progress(const char *part, uint32_t addr, uint32_t done, uint32_t total) {
+  char t[64], *p = t;
+  p = str_cpy(p, part);
+  if (part[0] != 'r') { p = str_cpy(p, " at "); p = hex_addr(p, addr); }
+  scr_text_n(18, 10, t, 50, C_TEXT, C_NONE);
+  p = kb(t, done); p = str_cpy(p, " of "); p = kb(p, total); p = str_cpy(p, "   ");
+  p = fmt_u(p, total ? done * 100 / total : 0); str_cpy(p, " %");
+  scr_text_n(18, 11, t, 50, C_TEXT, C_NONE);
+  scr_meter(2, 13, 76, total ? (int) ((uint64_t) done * 1000 / total) : 0, C_RUN);
+#ifdef HOST
+  void host_progress(uint32_t done, uint32_t total);
+  host_progress(done, total);
+#endif
+}
+
+static void flashing_screen(void) {
+  draw_frame("Do not switch the board off and do not press keys", "Flashing takes about a minute");
+  scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
+  scr_pill(10, 8, "RUN ", C_RUN);
+  scr_text(17, 8, "writing AT 1.7.6 through the ROM loader at 115200", C_DIM, C_NONE);
+  kv(10, "Writing", "", C_TEXT);
+  kv(11, "Done", "", C_TEXT);
+}
+
+static void result_screen(void) {
+  draw_frame(fres.ok ? "The module runs the new firmware; its Wi-Fi settings were cleared" : 0, FOOT_AGAIN);
+  char t[64], *p;
+  scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
+  scr_pill(10, 8, fres.ok ? "DONE" : "FAIL", fres.ok ? C_PASS : C_FAIL);
+  scr_text(17, 8, fres.ok ? "flashed, the new firmware answers" : fres.err, fres.ok ? C_DIM : C_TEXT, C_NONE);
+  int r = 10;
+  if (fres.at_ver[0]) {
+    p = str_cpy(t, "AT "); p = str_cpy(p, fres.at_ver); p = str_cpy(p, "  SDK "); str_cpy(p, fres.sdk_ver);
+    kv(r++, "Firmware", t, fres.ok ? C_PASS : C_TEXT);
+  } else if (!fres.part) kv(r++, "Firmware", "no answer at 115200", C_FAIL);
+  if (fres.part) {
+    p = str_cpy(t, fres.part); p = str_cpy(p, " at "); hex_addr(p, fres.addr);
+    kv(r++, "Stopped at", t, C_FAIL);
+  }
+  p = fmt_u(t, (fres.ms + 500) / 1000); str_cpy(p, " s");
+  kv(r++, "Writing took", t, C_TEXT);
+  mac_text(t); kv(r++, "MAC", t, C_TEXT);
+  if (!fres.ok) {
+    scr_text(2, 16, fres.part ? "The old firmware is partly overwritten: the module will not start it." 
+                              : "Enter checks the module again.", C_TEXT, C_NONE);
+    if (fres.part) scr_text(2, 17, "Enter checks the module again, then flash once more.", C_TEXT, C_NONE);
+  }
+}
+
+#ifdef HOST
+int host_flash_ok(void) { return flashed && fres.ok; }
+#endif
+
+static void do_flash(void) {
+  flashing_screen();
+  flash_rom(&det, flash_progress, &fres);
+  esp_reset_req();   // a Reset ESP during the writing is not a new check
+  flashed = 1;
+  result_screen();
+}
+
 void ui_show(void) {
-  if (det.state == DET_LOADER) loader_screen();
+  if (flashed) result_screen();
+  else if (det.state == DET_LOADER) loader_screen();
   else if (det.state == DET_NOWIRE) nowire_screen();
   else none_screen();
 }
 
 void ui_detect(void) {
   note = 0;
+  flashed = 0;
   ui_searching();
   detect_run(&det);
   // the firmware writes the Reset ESP switch 1, then 0 100 ms later: ef_esp flags both edges; the second (or any
@@ -174,10 +245,11 @@ void ui_detect(void) {
 }
 
 void ui_key(int k) {
-  int flashable = det.state == DET_LOADER && det.map;
-  if (flashable && (k == K_UP || k == K_DOWN)) { sel ^= 1; ui_show(); }
+  int flashable = !flashed && det.state == DET_LOADER && det.map;
+  if (flashable && (k == K_UP || k == K_DOWN)) { sel ^= 1; note = 0; ui_show(); }
   else if (k == K_ENTER) {
-    if (flashable) { note = "Flashing comes in the next build of the core."; ui_show(); }
-    else ui_detect();
+    if (!flashable) ui_detect();
+    else if (sel == 0) do_flash();
+    else { note = "The esptool stub way comes in the next build of the core."; ui_show(); }
   }
 }

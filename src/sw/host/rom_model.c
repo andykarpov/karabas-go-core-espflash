@@ -12,6 +12,13 @@ static uint32_t spi[0x20];   // the SPI registers 0x60000200 .. 0x6000027C
 static int ncmd;
 static uint32_t baud = ESP_T115200;
 static int g0_low = 1, rst_low;
+static uint8_t mflash[4 << 20], erased[(4 << 20) / 4096];
+static uint32_t fb_off, fb_blocks, fb_seq;
+static int ferr, fwritten, bad_left;
+const uint8_t *model_flash(void) { return mflash; }
+int model_flash_errors(void) { return ferr; }
+int model_written(void) { return fwritten; }
+static const char *gmr_now(void) { return fwritten && cfg.gmr_new ? cfg.gmr_new : cfg.gmr; }
 
 model_cfg_t model_cfg_default(void) {
   model_cfg_t c;
@@ -34,6 +41,8 @@ void model_init(const model_cfg_t *c) {
   cfg = *c;
   slip_rx_init(&rx);
   oh = ot = 0; ncmd = 0;
+  memset(mflash, 0, sizeof mflash); memset(erased, 0, sizeof erased);
+  ferr = fwritten = 0; fb_blocks = 0; bad_left = cfg.bad_block;
   memset(spi, 0, sizeof spi);
   spi[0x1C / 4] = 0x80000040u; spi[0x24 / 4] = 0x70000003u;   // some USR / USR2 the ROM leaves
   for (int i = 0; i < cfg.garbage; i++) q((uint8_t) (0x30 + (i * 37) % 0x50));   // no C0, no DB
@@ -95,7 +104,44 @@ static void request(const uint8_t *b, int n) {
   }
   case 0x0A: if (len != 4) goto bad; reply(op, read_reg(get32(d)), 0, 0, 0, 0); break;
   case 0x09: if (len != 16) goto bad; write_reg(get32(d), get32(d + 4)); reply(op, 0, 0, 0, 0, 0); break;
-  case 0x02: if (len != 16) goto bad; reply(op, 0, 0, 0, 0, 0); break;   // FLASH_BEGIN(0, 0): attach only
+  case 0x02: {   // FLASH_BEGIN: erase size, blocks, block size, offset; (0, 0) only attaches the flash
+    if (len != 16) goto bad;
+    uint32_t esz = get32(d), off = get32(d + 12);
+    fb_blocks = get32(d + 4); fb_off = off; fb_seq = 0;
+    if (get32(d + 8) != 0x400 || off % 4096) goto bad;
+    // the ROM bug (inverse of esptool get_erase_size): p sectors asked, the head up to the next 64 KB block
+    uint32_t p = (esz + 4095) / 4096, s0 = off / 4096, h = 16 - s0 % 16, n = p < h ? 2 * p : h + p;
+    if (!esz) n = 0;
+    for (uint32_t s = s0; s < s0 + n && s < sizeof erased; s++) { erased[s] = 1; memset(mflash + s * 4096, 0xFF, 4096); }
+    reply(op, 0, 0, 0, 0, 0);
+    break;
+  }
+  case 0x03: {   // FLASH_DATA: len, seq, 0, 0 + data; the checksum in the header
+    if (len < 16) goto bad;
+    uint32_t dl = get32(d), seq = get32(d + 4), chk = 0xEF, want = b[4] | b[5] << 8 | b[6] << 16 | (uint32_t) b[7] << 24;
+    if (dl != 0x400 || len != 16 + 0x400) goto bad;
+    for (uint32_t i = 0; i < dl; i++) chk ^= d[16 + i];
+    if (bad_left && (uint32_t) bad_left - 1 == seq) { bad_left = 0; reply(op, 0, 0, 0, 1, 7); break; }
+    if (chk != want) { ferr++; reply(op, 0, 0, 0, 1, 7); break; }   // ROM_BAD_DATA_CHECKSUM
+    if (seq != fb_seq || seq >= fb_blocks) { ferr++; reply(op, 0, 0, 0, 1, 5); break; }
+    uint32_t a = fb_off + seq * 0x400;
+    if (a + 0x400 > sizeof mflash) goto bad;
+    for (uint32_t i = 0; i < dl; i++) {
+      if (!erased[(a + i) / 4096]) { ferr++; break; }
+    }
+    for (uint32_t i = 0; i < dl; i++) mflash[a + i] &= d[16 + i];
+    fb_seq++; fwritten++;
+    if (cfg.die_after && fwritten >= cfg.die_after) cfg.dead = 1;
+    reply(op, 0, 0, 0, 0, 0);
+    break;
+  }
+  case 0x04:     // FLASH_END: 1 = run the firmware in the flash (no reply then)
+    if (len != 4) goto bad;
+    if (get32(d) == 1) {
+      cfg.in_loader = 0; atn = 0;
+      if (gmr_now()) qs("\r\nready\r\n");
+    } else reply(op, 0, 0, 0, 0, 0);
+    break;
   default:
   bad:
     reply(op, 0, 0, 0, 1, 5);   // ROM_INVALID_RECV_MSG
@@ -106,8 +152,8 @@ static void at_in(uint8_t c) {
   if (c == '\r') return;
   if (c != '\n') { if (atn < (int) sizeof atl - 1) atl[atn++] = (char) c; return; }
   atl[atn] = 0; atn = 0;
-  if (!cfg.gmr) return;
-  if (!strcmp(atl, "AT+GMR")) { qs("AT+GMR\r\r\n"); qs(cfg.gmr); qs("\r\nOK\r\n"); }
+  if (!gmr_now()) return;
+  if (!strcmp(atl, "AT+GMR")) { qs("AT+GMR\r\r\n"); qs(gmr_now()); qs("\r\nOK\r\n"); }
   else if (!strcmp(atl, "AT")) qs("AT\r\r\nOK\r\n");
   else qs("\r\nERROR\r\n");
 }
@@ -131,7 +177,7 @@ void esp_rst(int low) {
     int loader = g0_low && !cfg.no_gpio0;
     qs74880(loader ? "\r\n ets Jan  8 2013,rst cause:2, boot mode:(1,7)\r\n\r\nwaiting for host\r\n"
                    : "\r\n ets Jan  8 2013,rst cause:2, boot mode:(3,6)\r\n\r\nload 0x40100000, len 2408\r\n");
-    if (!loader && cfg.gmr) qs("\r\nready\r\n");
+    if (!loader && gmr_now()) qs("\r\nready\r\n");
     cfg.in_loader = loader;
     slip_rx_init(&rx);
     atn = 0;
