@@ -3,6 +3,8 @@
 #include "slip.h"
 
 #define OP_FLASH_BEGIN 0x02
+#define OP_FLASH_DATA  0x03
+#define OP_FLASH_END   0x04
 #define OP_SYNC        0x08
 #define OP_WRITE_REG   0x09
 #define OP_READ_REG    0x0A
@@ -125,5 +127,43 @@ int rom_chip(esp_info_t *i) {
   i->mac[3] = mac1 >> 8; i->mac[4] = mac1; i->mac[5] = mac0 >> 24;
   if ((r = rom_flash_id(&i->jedec))) return r;
   i->flash_mb = rom_flash_mb(i->jedec);
+  return 0;
+}
+
+// esptool ESP8266ROM.get_erase_size: the ROM erases the head sectors (up to the next 64 KB block) twice over
+uint32_t rom_erase_size(uint32_t off, uint32_t size) {
+  uint32_t num = (size + 4095) / 4096, start = off / 4096, head = 16 - start % 16;
+  if (num < head) head = num;
+  return num < 2 * head ? (num + 1) / 2 * 4096 : (num - head) * 4096;
+}
+
+int rom_flash_begin(uint32_t off, uint32_t size) {
+  uint8_t d[16];
+  uint32_t blocks = (size + ROM_BLOCK - 1) / ROM_BLOCK;
+  put32(d, rom_erase_size(off, size)); put32(d + 4, blocks); put32(d + 8, ROM_BLOCK); put32(d + 12, off);
+  // esptool: 30 s per MB of erase in the ROM, at least the normal 3 s
+  uint32_t t = (uint32_t) ((uint64_t) 30000 * size >> 20);
+  int r = rom_cmd(OP_FLASH_BEGIN, d, 16, 0, 0, 0, 0, t < 3000 ? 3000 : t);
+  return r < 0 ? r : 0;
+}
+
+int rom_flash_block(const uint8_t *blk, uint32_t seq) {
+  static uint8_t d[16 + ROM_BLOCK];
+  uint32_t chk = 0xEF;
+  put32(d, ROM_BLOCK); put32(d + 4, seq); put32(d + 8, 0); put32(d + 12, 0);
+  for (int i = 0; i < ROM_BLOCK; i++) { d[16 + i] = blk[i]; chk ^= blk[i]; }
+  int r = 0;
+  for (int a = 0; a < 3; a++)
+    if ((r = rom_cmd(OP_FLASH_DATA, d, 16 + ROM_BLOCK, chk, 0, 0, 0, 3000)) >= 0) return 0;
+  return r;
+}
+
+int rom_run_user(void) {
+  uint8_t d[16];
+  put32(d, 0); put32(d + 4, 0); put32(d + 8, ROM_BLOCK); put32(d + 12, 0);
+  int r = rom_cmd(OP_FLASH_BEGIN, d, 16, 0, 0, 0, 0, 3000);
+  if (r < 0) return r;
+  put32(d, 1);
+  rom_cmd(OP_FLASH_END, d, 4, 0, 0, 0, 0, 200);   // the ROM may jump before it answers
   return 0;
 }

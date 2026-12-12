@@ -28,3 +28,11 @@ int rom_write_reg(uint32_t addr, uint32_t val);
 int rom_flash_id(uint32_t *jedec);           // FLASH_BEGIN(0, 0), then RDID through the SPI registers
 int rom_chip(esp_info_t *i);                 // magic, efuses, MAC, flash id; 0 ok
 int rom_flash_mb(uint32_t jedec);            // the size code of a JEDEC id in MB (0: < 1 MB or unknown)
+
+// writing (way A): FLASH_BEGIN erases at once, then FLASH_DATA blocks of ROM_BLOCK bytes (the last one padded with
+// 0xFF by the caller), seq from 0; FLASH_END(1) leaves the loader and runs the firmware in the flash
+#define ROM_BLOCK 0x400
+uint32_t rom_erase_size(uint32_t off, uint32_t size);   // what to ask FLASH_BEGIN for: the ROM erases more (esptool)
+int rom_flash_begin(uint32_t off, uint32_t size);       // size: the bytes to write; 0 ok
+int rom_flash_block(const uint8_t *blk, uint32_t seq);  // up to 3 tries; 0 ok
+int rom_run_user(void);                                 // FLASH_BEGIN(0, 0) + FLASH_END(1): no reply wanted

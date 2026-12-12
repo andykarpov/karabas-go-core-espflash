@@ -9,3 +9,6 @@ gcc -std=c11 -O1 -g -Wall -Wextra -Werror -DHOST -o ../build/host/test_rom \
 gcc -std=c11 -O1 -g -Wall -Wextra -Werror -DHOST -o ../build/host/test_bundle test_bundle.c ../bundle.c
 ../build/host/test_bundle ../../roms/esp.bin
 python3 -I ../tools/test_mkbundle.py
+gcc -std=c11 -O1 -g -Wall -Wextra -Werror -DHOST -o ../build/host/test_flash \
+  test_flash.c rom_model.c ../slip.c ../esp_rom.c ../bundle.c ../at.c ../detect.c ../flash.c
+../build/host/test_flash ../../roms/esp.bin
