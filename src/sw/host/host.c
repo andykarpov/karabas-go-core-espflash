@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     EXPECT(det.state == DET_LOADER); EXPECT(det.info.is_8285); EXPECT(det.info.flash_mb == 1); EXPECT(det.map == 2);
   }
   if (!strcmp(sc, "searching")) ui_searching();
-  if (!strcmp(sc, "enter_note")) ui_key(K_ENTER);
+  if (!strcmp(sc, "enter_note")) { ui_key(K_DOWN); ui_key(K_ENTER); }   // the stub way: not yet
   if (!strcmp(sc, "down_stub")) ui_key(K_DOWN);
   if (!strcmp(sc, "nowire_go")) { EXPECT(det.state == DET_NOWIRE); EXPECT(det.boot_mode == 3); }
   if (!strncmp(sc, "flash", 5) && strcmp(sc, "flash_512k") && strcmp(sc, "flash_unknown")) ui_key(K_ENTER);

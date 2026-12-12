@@ -190,7 +190,9 @@ static void flashing_screen(void) {
 }
 
 static void result_screen(void) {
-  draw_frame(fres.ok ? "The module runs the new firmware; its Wi-Fi settings were cleared" : 0, FOOT_AGAIN);
+  draw_frame(fres.ok ? "The module runs the new firmware; its Wi-Fi settings were cleared" : 0,
+             fres.ok && esp_board() == 2 ? "Ctrl+Alt+Backspace: exit (Enter would only find the firmware: no RST line)"
+                                         : FOOT_AGAIN);
   char t[64], *p;
   scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
   scr_pill(10, 8, fres.ok ? "DONE" : "FAIL", fres.ok ? C_PASS : C_FAIL);
