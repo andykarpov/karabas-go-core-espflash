@@ -12,6 +12,9 @@ typedef struct {
   uint32_t addr;                  // its address
   char at_ver[24], sdk_ver[24];   // AT+GMR after the restart (empty: no answer)
   uint32_t ms;                    // the time of the writing
+  int code;                       // the ROM_E* of the failed command (0: none)
+  uint16_t status;                // its ROM status bytes (ROM_ESTATUS)
+  uint32_t seq;                   // the block of the part that failed
 } flash_result_t;
 
 void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res);

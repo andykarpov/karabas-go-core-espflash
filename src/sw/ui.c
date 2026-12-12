@@ -204,6 +204,12 @@ static void result_screen(void) {
     p = str_cpy(t, fres.part); p = str_cpy(p, " at "); hex_addr(p, fres.addr);
     kv(r++, "Stopped at", t, C_FAIL);
   }
+  if (fres.code) {
+    p = str_cpy(t, fres.code == -1 ? "no reply" : fres.code == -2 ? "status " : "short reply");
+    if (fres.code == -2) { p = fmt_hex(p, fres.status >> 8, 2); *p++ = ' '; p = fmt_hex(p, fres.status & 0xFF, 2); }
+    if (fres.part) { p = str_cpy(p, ", block "); p = fmt_u(p, fres.seq); }
+    kv(r++, "ROM answer", t, C_FAIL);
+  }
   p = fmt_u(t, (fres.ms + 500) / 1000); str_cpy(p, " s");
   kv(r++, "Writing took", t, C_TEXT);
   mac_text(t); kv(r++, "MAC", t, C_TEXT);

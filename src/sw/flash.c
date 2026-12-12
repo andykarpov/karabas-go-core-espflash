@@ -41,6 +41,7 @@ static int same(const char *a, const char *b) { while (*a && *a == *b) { a++; b+
 
 void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res) {
   res->ok = 0; res->err = 0; res->part = 0; res->addr = 0; res->at_ver[0] = res->sdk_ver[0] = 0; res->ms = 0;
+  res->code = 0; res->status = 0; res->seq = 0;
   const part_t *parts = d->map == 2 ? map2 : d->map == 5 ? map5 : 0;
   if (!parts) { res->err = "no layout for this flash"; return; }
   bun_ent_t e[NPARTS];
@@ -56,7 +57,10 @@ void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res) {
   for (int k = 0; k < NPARTS; k++) {
     res->part = part_title(parts[k].name); res->addr = parts[k].addr;
     if (cb) cb(res->part, parts[k].addr, done, total);
-    if (rom_flash_begin(parts[k].addr, e[k].len)) { res->err = "erase failed (FLASH_BEGIN)"; goto out; }
+    int rc;
+    if ((rc = rom_flash_begin(parts[k].addr, e[k].len))) {
+      res->err = "erase failed (FLASH_BEGIN)"; res->code = rc; res->status = rom_last_status(); goto out;
+    }
     uint32_t n = (e[k].len + ROM_BLOCK - 1) / ROM_BLOCK;
     for (uint32_t s = 0; s < n; s++) {
       uint32_t left = e[k].len - s * ROM_BLOCK, take = left < ROM_BLOCK ? left : ROM_BLOCK;
@@ -67,7 +71,10 @@ void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res) {
         blk[2] = d->info.is_8285 ? 3 : 2;          // DOUT / DIO
         blk[3] = (uint8_t) (d->map << 4);          // the size code of the layout, 40 MHz
       }
-      if (rom_flash_block(blk, s)) { res->err = "a block was not taken (FLASH_DATA)"; goto out; }
+      if ((rc = rom_flash_block(blk, s))) {
+        res->err = "a block was not taken (FLASH_DATA)"; res->code = rc; res->status = rom_last_status(); res->seq = s;
+        goto out;
+      }
       done += ROM_BLOCK;
       if (cb && (s & 7) == 7) cb(res->part, parts[k].addr, done, total);
     }
@@ -76,16 +83,22 @@ void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res) {
   if (cb) cb("restart", 0, total, total);
 out:
   res->ms = (esp_us() - t0) / 1000;
-  // start the firmware: Go / Mini by a reset with GPIO0 high, Mini G (no RST line) by FLASH_END of the loader
-  esp_gpio0(0);
-  if (esp_board() == 2) rom_run_user();
-  else { esp_rst(1); esp_wait_us(50000); esp_rst(0); }
-  if (res->err) return;
+  // start the firmware: Go / Mini by a reset with GPIO0 high, Mini G (no RST line) by FLASH_END of the loader;
+  // after a failed write the Mini G module stays in the loader (only there Enter can reach it again)
+  if (esp_board() == 2) {
+    if (res->err) return;
+    esp_gpio0(0);
+    rom_run_user();
+  } else {
+    esp_gpio0(0);
+    esp_rst(1); esp_wait_us(50000); esp_rst(0);
+    if (res->err) return;
+  }
   esp_flush_rx();
   // the first start calibrates the RF (blank RF_CAL): "ready" takes longer than usual
   at_gmr(res->at_ver, res->sdk_ver, sizeof res->at_ver, 6000, 2000);
   if (!res->at_ver[0]) { res->err = "the new firmware does not answer AT+GMR"; return; }
-  char want[40], got[40], *p = got;
+  char want[40], got[64], *p = got;
   bun_ent_t v;
   if (bundle_find("version", &v) || v.len > 36) return;
   bundle_read(v.off, (uint8_t *) want, (v.len + 3) & ~3u);
