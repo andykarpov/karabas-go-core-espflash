@@ -167,6 +167,9 @@ void ui_detect(void) {
   note = 0;
   ui_searching();
   detect_run(&det);
+  // the firmware writes the Reset ESP switch 1, then 0 100 ms later: ef_esp flags both edges; the second (or any
+  // trigger during the run) would start a run without the boot log of that reset
+  esp_reset_req();
   ui_show();
 }
 
