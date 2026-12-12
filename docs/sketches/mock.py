@@ -34,7 +34,7 @@ def kv(s, r, k, v, fg="text"):
 
 MODULE = [("Module", "ESP8266EX"), ("MAC", "5C:CF:7F:12:34:56"),
           ("Flash", "4 MB  Winbond EF 40 16"), ("Firmware", "AT 1.2.0.0  SDK 1.5.4"),
-          ("New firmware", "AT 1.7.6.0  SDK 3.0.6  (4 MB layout, DIO)")]
+          ("New firmware", "AT 1.7.6.0  SDK 3.0.6  (2 MB layout, DIO)")]
 
 
 def module_screen(a):
