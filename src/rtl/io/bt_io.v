@@ -3,7 +3,7 @@
 /*
  bt_io.v
 
- The board I/O of the board test CPU (docs/PLAN.md Ф1), on clk (clk_cpu): MMIO 0x80000800..0x80000ffc of bt_soc,
+ The board I/O of the board test CPU (docs/PLAN.md Ф1), on clk (clk_cpu): MMIO 0x80000800..0x80000ffc of ef_soc,
  word registers (a = byte offset from 0x800):
    00 R  DNA_LO: the FPGA DNA bits 31..0          04 R  DNA_HI: bit 31 valid, bits 24..0 the DNA bits 56..32
    08 R  BTN: bits 5..0 kg_mcu2 BTNS (0, 1 the board, 2..5 the LED matrix add-on), bit 8 DVI only
@@ -26,7 +26,7 @@ module bt_io #(
 	parameter signed [15:0] ZC_HYST = 16'sd512
 ) (
 	input wire clk,
-	// the bus of bt_soc
+	// the bus of ef_soc
 	input wire we,
 	input wire [8:0] a,                    // word address in the window
 	input wire [31:0] wd,

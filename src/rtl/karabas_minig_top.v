@@ -2,15 +2,16 @@
 `default_nettype none
 /*-------------------------------------------------------------------------------------------------------------------
 --
--- Karabas Board Test: the board test core of the Karabas Go Mini rev.G (docs/PLAN.md)
--- https://github.com/andykarpov/karabas-go-core-boardtest
+-- Karabas ESP Flash: flashes the ESP8266 module of the Karabas Go Mini rev.G through its ROM loader (docs/PLAN.md)
+-- https://github.com/andykarpov/karabas-go-core-espflash (the top of karabas-go-core-boardtest)
 --
--- The CPU (bt_soc: VexRiscv, its program in block RAM) draws the screen of tiles (bt_tiles, block RAM) over the
+-- The CPU (ef_soc: VexRiscv, its program in block RAM) draws the screen of tiles (bt_tiles, block RAM) over the
 -- gradient of the boot menu (menu_compose); nothing of the UI is in the SRAM or the SDRAM. The top after the one of
 -- karabas-go-core-menu.
 --
--- Ф1: the base board set (tape in / out + monitor, MIDI_TX, the ADC, the audio peaks to the LED matrix of the MCU,
--- FT_CLK_OUT) and the hooks of the tests (bt_io, bt_audio). The SRAM and the SDRAM stay idle until Ф2.
+-- The base board set (tape in / out + monitor, MIDI_TX, the ADC, the audio peaks to the LED matrix of the MCU,
+-- FT_CLK_OUT: bt_io, bt_audio as in the board test); the ESP8266 uart and its lines (ef_esp); the firmware bundle in
+-- the SRAM (ef_img); the SDRAM idle (NOP).
 --
 -- @author Andy Karpov <andy.karpov@gmail.com>
 -- EU, 2026
@@ -115,14 +116,17 @@ module karabas_minig_top (
     output wire           FLASH_DI,
     output wire           FLASH_SCK,
     output wire           FLASH_WP_N,
-    output wire           FLASH_HOLD_N
+    output wire           FLASH_HOLD_N  // P12 (TP12): the GPIO0 hotfix wire of the ESP8266
 );
 
 // the SPI flash: never fitted (its group shows N/A)
 assign FLASH_DI           = 1'b1;
 assign FLASH_SCK          = 1'b0;
 assign FLASH_WP_N         = 1'b1;
-assign FLASH_HOLD_N       = 1'b1;
+// P12 = GPIO0 of the ESP8266 through the TP12 hotfix wire (docs/PLAN.md), push-pull as in every Mini G core
+// (they drive it 1); the RST of the module belongs to the MCU
+wire esp_gpio0, esp_rst;
+assign FLASH_HOLD_N       = ~esp_gpio0;
 
 // system clocks
 wire clk_sys, clk_sys_pll, clk_8mhz, clk_cpu;
@@ -169,17 +173,15 @@ always @(posedge clk_sys) begin
     dvi_only_s <= { dvi_only_s[0], dvi_only };
 end
 wire vdac2_sel = ft_vga_s[1];
-// the SPI master of bt_per (Ф3) has them while the CPU asks: the SD2 slot (the firmware uses it only under the boot
-// core), the FT812 bus with the ESP32 on it (never while the MCU has it, FT_SPI_ON)
-wire per_own_sd, per_own_ft, per_sck, per_mosi, per_sd_cs_n, per_ft_cs_n, per_esp32_cs_n, mcu_sd_mosi, mcu_sd_cs_n;
-wire per_ft = per_own_ft & ~mcu_ft_spi_on;
-assign FT_SPI_CS_N = mcu_ft_spi_on ? mcu_ft_cs_n : per_ft ? per_ft_cs_n : 1'b1;
-assign FT_SPI_SCK = mcu_ft_spi_on ? mcu_sck_ibufg : per_ft ? per_sck : 1'b0;
-assign FT_SPI_MOSI = mcu_ft_spi_on ? mcu_ft_mosi : per_ft ? per_mosi : 1'b1;
-assign ESP32_SPI_CS_N = per_ft ? per_esp32_cs_n : 1'b1;
-assign SD_CLK = per_own_sd ? per_sck : mcu_sck_ibufg;
-assign SD_DI = per_own_sd ? per_mosi : mcu_sd_mosi;
-assign SD_CS_N = per_own_sd ? per_sd_cs_n : mcu_sd_cs_n;
+// the SD2 slot and the FT812 bus belong to the MCU (passed through); the ESP32 CS held high
+wire mcu_sd_mosi, mcu_sd_cs_n;
+assign FT_SPI_CS_N = mcu_ft_spi_on ? mcu_ft_cs_n : 1'b1;
+assign FT_SPI_SCK = mcu_ft_spi_on ? mcu_sck_ibufg : 1'b0;
+assign FT_SPI_MOSI = mcu_ft_spi_on ? mcu_ft_mosi : 1'b1;
+assign ESP32_SPI_CS_N = 1'b1;
+assign SD_CLK = mcu_sck_ibufg;
+assign SD_DI = mcu_sd_mosi;
+assign SD_CS_N = mcu_sd_cs_n;
 
 wire ft_clk_ibufg, ft_clk_int;
 IBUFG ibufg_ft_clk(.I(FT_CLK), .O(ft_clk_ibufg));
@@ -292,9 +294,10 @@ wire [5:0] osd_pw;
 wire [5:0] btns;
 wire [23:0] matrix_cmd;
 wire matrix_cmd_wr;
+wire [15:0] sw;                     // the OSD switches: sw[0] Reset ESP, sw[8] Global Reset
 
 kg_mcu2 #(
-    .CAPS(16'h0000), .SW_N(2), .CS_FILTER(3),
+    .CAPS(16'h0010), .SW_N(2), .CS_FILTER(3),
     .ENABLE_OSD(1), .ENABLE_PORTS(4'b0000),
     .ENABLE_FT(1), .ENABLE_SD2(1), .ENABLE_AUX(1),
     .ENABLE_RPC(1), .RPC_SERVICES(16'h0007)    // SYS, CFG, CORES (karabas-go-firmware docs/link_v2.md 5.9)
@@ -303,7 +306,7 @@ kg_mcu2 #(
     .MCU_SCK(mcu_sck), .MCU_MOSI(MCU_MOSI), .MCU_MISO(MCU_MISO), .MCU_SS(MCU_CS_N), .MCU_INT(mcu_int),
     .MCU_SPI_FT_SS(MCU_IO[3]), .MCU_SPI_SD2_SS(MCU_IO[2]),
 
-    .SW(), .SW_WR(), .SW_INDEX(), .SW_VALUE(), .HW_ID(), .DVI_ONLY(dvi_only), .CORE_BUILD(), .FW_BUILD(),
+    .SW(sw), .SW_WR(), .SW_INDEX(), .SW_VALUE(), .HW_ID(), .DVI_ONLY(dvi_only), .CORE_BUILD(), .FW_BUILD(),
     .BUSY(), .BTNS(btns), .RELOAD_REQ(1'b0), .RELOAD_CORE(8'd0),
     .KBD(kbd), .KBD_WR(kbd_wr), .PS2_CODE(), .PS2_KIND(), .PS2_WR(), .MS_X(ms_x), .MS_Y(ms_y), .MS_Z(ms_z),
     .MS_B(ms_b), .MS_WR(ms_wr), .JOY_L(joy_l), .JOY_R(joy_r), .JOY_WR(), .PS2_CMD(16'h0000), .PS2_CMD_WR(1'b0),
@@ -330,7 +333,8 @@ kg_mcu2 #(
     .SD2_SCK(), .SD2_MOSI(mcu_sd_mosi), .SD2_MISO(SD_DO), .SD2_CS_N(mcu_sd_cs_n)
 );
 
-//--------- the test computer ---------
+//--------- the computer ---------
+wire img_ld_wr, img_ld_ready;
 wire cell_we, pal_we, atl_we, atl_4b, show, frame_t;
 wire [11:0] cell_a;
 wire [17:0] cell_wd, cell_rd;
@@ -341,10 +345,10 @@ wire [7:0] atl_d;
 wire [31:0] cursor;
 wire [23:0] grad_top, grad_bot;
 
-bt_soc soc (
+ef_soc soc (
     .clk(clk_cpu), .reset(reset_cpu),
     .ld_kind(ld_kind), .ld_active(ld_active), .ld_end(ld_end), .ld_addr(ld_addr), .ld_data(ld_data),
-    .ld_wr(ld_wr), .ld_ready(ld_ready),
+    .ld_wr(ld_wr), .ld_ready(ld_ready), .img_ld_wr(img_ld_wr), .img_ld_ready(img_ld_ready),
     .kbd(kbd), .kbd_wr(kbd_wr), .ms_x(ms_x), .ms_y(ms_y), .ms_z(ms_z), .ms_b(ms_b), .ms_wr(ms_wr),
     .joy_l(joy_l), .joy_r(joy_r),
     .cell_we(cell_we), .cell_a(cell_a), .cell_wd(cell_wd), .cell_rd(cell_rd),
@@ -356,16 +360,14 @@ bt_soc soc (
     .dbg_uart(), .dbg_uart_wr(), .cpu_run()
 );
 
-// the window 0x800..0xffc of bt_soc: 0x800 bt_io, 0x900 bt_sram (words 0x40..0x47)
+// the window 0x800..0xffc of ef_soc: 0x800 bt_io, 0x900 ef_img (words 0x40..0x4f), 0xb00 ef_esp (words 0xc0..0xcf)
 wire bio_we, bio_rd_go;
 wire [8:0] bio_a;
-wire [31:0] bio_wd, bio_rd, io_rd, sram_rd;
-wire sel_sram = bio_a[8:3] == 6'h08;
-wire sel_sdram = bio_a[8:3] == 6'h10;          // 0xa00 bt_sdram
-wire sel_per = bio_a[8:4] == 5'h0c;            // 0xb00 bt_per
-wire sel_io = ~sel_sram & ~sel_sdram & ~sel_per;
-wire [31:0] sdram_rd, per_rd;
-assign bio_rd = sel_sram ? sram_rd : sel_sdram ? sdram_rd : sel_per ? per_rd : io_rd;
+wire [31:0] bio_wd, bio_rd, io_rd, img_rd, esp_rd;
+wire sel_img = bio_a[8:4] == 5'h04;
+wire sel_esp = bio_a[8:4] == 5'h0c;
+wire sel_io = ~sel_img & ~sel_esp;
+assign bio_rd = sel_img ? img_rd : sel_esp ? esp_rd : io_rd;
 bt_io #(.CLK_HZ(75000000)) io (
     .clk(clk_cpu), .we(bio_we & sel_io), .a(bio_a), .wd(bio_wd), .rd(io_rd), .rd_go(bio_rd_go & sel_io),
     .btns(btns), .dvi_only(dvi_only), .matrix_cmd(matrix_cmd), .matrix_cmd_wr(matrix_cmd_wr),
@@ -374,24 +376,18 @@ bt_io #(.CLK_HZ(75000000)) io (
     .tape_in(TAPE_IN), .midi_tx(MIDI_TX)
 );
 
-//--------- SD2, FT812, ESP32, ESP8266, CF / IDE (Ф3) ---------
-wire [15:0] ide_do;
-wire ide_oe;
-bt_per #(.CLKS_PER_BIT(651)) per (
-    .clk(clk_cpu), .we(bio_we & sel_per), .a(bio_a[3:0]), .wd(bio_wd), .rd(per_rd), .rd_go(bio_rd_go & sel_per),
-    .own_sd(per_own_sd), .own_ft(per_own_ft), .mcu_ft_on(mcu_ft_spi_on), .spi_sck(per_sck), .spi_mosi(per_mosi),
-    .sd_cs_n(per_sd_cs_n), .ft_cs_n(per_ft_cs_n), .esp32_cs_n(per_esp32_cs_n), .sd_miso(SD_DO), .ft_miso(FT_SPI_MISO),
-    .sd_det_n(SD_DET_N), .ft_int_n(FT_INT_N),
-    .uart_rx(UART_RX), .uart_tx(UART_TX), .uart_cts(UART_CTS),
-    .ide_a(WA), .ide_cs_n(WCS_N), .ide_rd_n(WRD_N), .ide_wr_n(WWR_N), .ide_rst_n(WRESET_N), .ide_d_i(WD),
-    .ide_d_o(ide_do), .ide_d_oe(ide_oe), .fdd_out(), .fdd_in(4'd0)
+//--------- the ESP8266 module ---------
+ef_esp #(.BOARD(2'd2)) esp (
+    .clk(clk_cpu), .we(bio_we & sel_esp), .a(bio_a[3:0]), .wd(bio_wd), .rd(esp_rd), .rd_go(bio_rd_go & sel_esp),
+    .uart_rx(UART_RX), .uart_tx(UART_TX), .uart_cts(UART_CTS), .gpio0_o(esp_gpio0), .rst_o(esp_rst),
+    .osd_reset(sw[0])
 );
-assign WD = ide_oe ? ide_do : 16'hzzzz;
 
-//--------- the SRAM tester (Ф2) ---------
+//--------- the firmware bundle in the SRAM ---------
 wire [15:0] sram_do, sram_oe_n;
-bt_sram sram (
-    .clk(clk_cpu), .we(bio_we & sel_sram), .a(bio_a[2:0]), .wd(bio_wd), .rd(sram_rd),
+ef_img img (
+    .clk(clk_cpu), .ld_wr(img_ld_wr), .ld_addr(ld_addr[21:0]), .ld_data(ld_data), .ld_ready(img_ld_ready),
+    .we(bio_we & sel_img), .a(bio_a[3:0]), .wd(bio_wd), .rd(img_rd), .rd_go(bio_rd_go & sel_img),
     .MA(MA), .MD_I(MD), .MD_O(sram_do), .MD_OE_N(sram_oe_n), .MWR_N(MWR_N), .MRD_N(MRD_N)
 );
 genvar gi;
@@ -399,35 +395,22 @@ generate for (gi = 0; gi < 16; gi = gi + 1) begin : g_md
     assign MD[gi] = sram_oe_n[gi] ? 1'bz : sram_do[gi];
 end endgenerate
 
-//--------- the SDRAM tester (Ф2) ---------
-// its clock: a DCM_CLKGEN on clk_cpu, CLKFX = 75 MHz x M / D set by the CPU over PROG (100 .. 140 MHz: the chips of
-// the boards are slow ones, the user 2026-11-22); the start value 28 / 15 (140 MHz) is the highest of the table: the
-// timing is analysed there (CLKFX_MD_MAX). The SDRAM gets
-// CLKFX180 through an ODDR2 (as the old sdram-test core). On the Mini G2 the SDRAM ~CS is T3 (FLASH_CS_N).
-wire sd_fx, sd_fx180, clk_sd, clk_sd180, sd_locked, sd_progdone, sd_progen, sd_progdata, sd_dcm_rst;
-DCM_CLKGEN #(
-    .CLKFXDV_DIVIDE(2), .CLKFX_DIVIDE(15), .CLKFX_MULTIPLY(28), .CLKFX_MD_MAX(1.87), .CLKIN_PERIOD(13.333),
-    .SPREAD_SPECTRUM("NONE"), .STARTUP_WAIT("FALSE")
-) sd_dcm (
-    .CLKIN(clk_cpu), .CLKFX(sd_fx), .CLKFX180(sd_fx180), .CLKFXDV(), .LOCKED(sd_locked), .PROGDONE(sd_progdone),
-    .STATUS(), .FREEZEDCM(1'b0), .PROGCLK(clk_cpu), .PROGDATA(sd_progdata), .PROGEN(sd_progen), .RST(sd_dcm_rst | areset)
-);
-BUFG bufg_sd(.I(sd_fx), .O(clk_sd));
-BUFG bufg_sd180(.I(sd_fx180), .O(clk_sd180));
-ODDR2 #(.DDR_ALIGNMENT("NONE"), .INIT(1'b0), .SRTYPE("SYNC")) sd_clk_oddr (
-    .Q(SDR_CLK), .C0(clk_sd180), .C1(~clk_sd180), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));
-
-wire [15:0] sd_do, sd_oe_n;
-bt_sdram sdram (
-    .clk_cpu(clk_cpu), .we(bio_we & sel_sdram), .a(bio_a[2:0]), .wd(bio_wd), .rd(sdram_rd),
-    .dcm_progen(sd_progen), .dcm_progdata(sd_progdata), .dcm_rst(sd_dcm_rst), .dcm_progdone(sd_progdone),
-    .dcm_locked(sd_locked),
-    .clk(clk_sd), .SDR_CS_N(FLASH_CS_N), .SDR_BA(SDR_BA), .SDR_A(SDR_A), .SDR_RAS_N(SDR_RAS_N), .SDR_CAS_N(SDR_CAS_N),
-    .SDR_WE_N(SDR_WE_N), .SDR_DQM(SDR_DQM), .DQ_I(SDR_DQ), .DQ_O(sd_do), .DQ_OE_N(sd_oe_n)
-);
-generate for (gi = 0; gi < 16; gi = gi + 1) begin : g_sdq
-    assign SDR_DQ[gi] = sd_oe_n[gi] ? 1'bz : sd_do[gi];
-end endgenerate
+//--------- idle: the IDE / CF bus, the SDRAM (NOP: its ~CS is tied low on the Go / Mini) ---------
+assign WA = 3'd0;
+assign WCS_N = 2'b11;
+assign WRD_N = 1'b1;
+assign WWR_N = 1'b1;
+assign WRESET_N = 1'b1;
+assign WD = 16'hzzzz;
+assign FLASH_CS_N = 1'b1;                       // T3: the SDRAM ~CS of the Mini G2, deselected
+assign SDR_CLK = 1'b0;
+assign SDR_BA = 2'b00;
+assign SDR_A = 13'd0;
+assign SDR_RAS_N = 1'b1;
+assign SDR_CAS_N = 1'b1;
+assign SDR_WE_N = 1'b1;
+assign SDR_DQM = 2'b11;
+assign SDR_DQ = 16'hzzzz;
 
 //--------- video ---------
 wire [27:0] t_rgba;
