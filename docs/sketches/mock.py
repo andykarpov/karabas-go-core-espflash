@@ -34,7 +34,7 @@ def kv(s, r, k, v, fg="text"):
 
 MODULE = [("Module", "ESP8266EX"), ("MAC", "5C:CF:7F:12:34:56"),
           ("Flash", "4 MB  Winbond EF 40 16"), ("Firmware", "AT 1.2.0.0  SDK 1.5.4"),
-          ("New firmware", "AT 1.7.6.0  SDK 3.0.6  (1 MB layout, DIO)")]
+          ("New firmware", "AT 1.7.6.0  SDK 3.0.6  (4 MB layout, DIO)")]
 
 
 def module_screen(a):
@@ -63,7 +63,7 @@ def confirm_screen(a):
     return s
 
 
-STEPS = [("Erase", "pass", "1 MB  12.4 s"), ("Write", "run", ""), ("Verify", "idle", ""),
+STEPS = [("Erase", "pass", "4 areas  10.9 s"), ("Write", "run", ""), ("Verify", "idle", ""),
          ("Start", "idle", "")]
 SHOW = {"pass": "PASS", "fail": "FAIL", "run": "RUN", "idle": " -- "}
 
@@ -83,7 +83,7 @@ def progress_screen(a, method="ROM loader, 115200", steps=STEPS, frac=0.63, foot
 
 
 def done_screen(a):
-    steps = [("Erase", "pass", "1 MB  12.4 s"), ("Write", "pass", "421 KB  38.1 s"),
+    steps = [("Erase", "pass", "4 areas  10.9 s"), ("Write", "pass", "448 KB  41.0 s"),
              ("Verify", "pass", "block checksums"), ("Start", "pass", "AT 1.7.6.0 answers")]
     s = progress_screen(a, steps=steps, foot="Set the Wi-Fi network again: boot menu Setup > Wi-Fi")
     s.text(1, s.rows - 1, "Ctrl+Alt+Backspace: exit" + " " * 60, "foot")
@@ -94,7 +94,7 @@ def done_screen(a):
 
 
 def fail_screen(a):
-    steps = [("Erase", "pass", "1 MB  12.4 s"), ("Write", "fail", "block 112: no answer (3 tries)"),
+    steps = [("Erase", "pass", "4 areas  10.9 s"), ("Write", "fail", "block 112: no answer (3 tries)"),
              ("Verify", "idle", ""), ("Start", "idle", "")]
     s = progress_screen(a, steps=steps, foot="The module is in the loader: try again, or the other way")
     s.text(1, s.rows - 1, "Enter: choose  Ctrl+Alt+Backspace: exit" + " " * 40, "foot")
