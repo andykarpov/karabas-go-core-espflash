@@ -64,7 +64,7 @@ static const char *scen, *out_path;
 static int snapped;
 // the frame of the flashing screen: written once the writing passed 40 %
 void host_progress(uint32_t done, uint32_t total) {
-  if (!snapped && scen && !strcmp(scen, "flashing") && done * 10 >= total * 4) { snapped = 1; write_state(out_path); }
+  if (!snapped && scen && (!strcmp(scen, "flashing") || !strcmp(scen, "stub_flashing")) && done * 10 >= total * 4) { snapped = 1; write_state(out_path); }
 }
 
 static int fails;
@@ -84,9 +84,11 @@ int main(int argc, char **argv) {
   else if (!strcmp(sc, "at_silent")) { c.in_loader = 0; c.gmr = 0; }
   else if (!strcmp(sc, "flash_512k")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0x1340C8; }
   else if (!strcmp(sc, "flash_unknown")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0xFFFFFF; }
-  else if (!strcmp(sc, "searching") || !strcmp(sc, "enter_note") || !strcmp(sc, "down_stub")) { c.in_loader = 0; c.gmr = GMR_OLD; }
+  else if (!strcmp(sc, "searching") || !strcmp(sc, "down_stub")) { c.in_loader = 0; c.gmr = GMR_OLD; }
   else if (!strcmp(sc, "nowire_go")) { c.in_loader = 0; c.no_gpio0 = 1; c.gmr = GMR_OLD; }
   else if (!strcmp(sc, "flashing") || !strcmp(sc, "flash_done")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.gmr_new = GMR_NEW; c.jedec = 0x1440D8; }
+  else if (!strcmp(sc, "stub_flashing") || !strcmp(sc, "stub_done")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.gmr_new = GMR_NEW; c.jedec = 0x1440D8; }
+  else if (!strcmp(sc, "stub_md5")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0x1440D8; c.md5_wrong = 1; }
   else if (!strcmp(sc, "flash_cut")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0x1440D8; c.die_after = 120; }
   else if (!strcmp(sc, "flash_oldver")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0x1440D8; }
   else if (!strcmp(sc, "esp8285")) { board = 2; c.in_loader = 0; c.gmr = GMR_NEW; c.jedec = 0x1440C8; c.efuse[0] |= 1u << 4; }
@@ -116,14 +118,16 @@ int main(int argc, char **argv) {
     EXPECT(det.state == DET_LOADER); EXPECT(det.info.is_8285); EXPECT(det.info.flash_mb == 1); EXPECT(det.map == 2);
   }
   if (!strcmp(sc, "searching")) ui_searching();
-  if (!strcmp(sc, "enter_note")) { ui_key(K_DOWN); ui_key(K_ENTER); }   // the stub way: not yet
+  
   if (!strcmp(sc, "down_stub")) ui_key(K_DOWN);
   if (!strcmp(sc, "nowire_go")) { EXPECT(det.state == DET_NOWIRE); EXPECT(det.boot_mode == 3); }
-  if (!strncmp(sc, "flash", 5) && strcmp(sc, "flash_512k") && strcmp(sc, "flash_unknown")) ui_key(K_ENTER);
+  if (!strncmp(sc, "stub_", 5)) ui_key(K_DOWN);
+  if ((!strncmp(sc, "flash", 5) && strcmp(sc, "flash_512k") && strcmp(sc, "flash_unknown")) || !strncmp(sc, "stub_", 5)) ui_key(K_ENTER);
   extern int host_flash_ok(void);
-  if (!strcmp(sc, "flash_done")) EXPECT(host_flash_ok() == 1);
+  if (!strcmp(sc, "flash_done") || !strcmp(sc, "stub_done")) EXPECT(host_flash_ok() == 1);
+  if (!strcmp(sc, "stub_md5")) EXPECT(host_flash_ok() == 0);
   if (!strcmp(sc, "flash_cut") || !strcmp(sc, "flash_oldver")) EXPECT(host_flash_ok() == 0);
-  if (!strcmp(sc, "flashing")) { EXPECT(snapped); return fails ? 1 : 0; }
+  if (!strcmp(sc, "flashing") || !strcmp(sc, "stub_flashing")) { EXPECT(snapped); return fails ? 1 : 0; }
   write_state(argv[2]);
   return fails ? 1 : 0;
 }

@@ -27,7 +27,7 @@ $(B)/%.o: %.c $(wildcard *.h) atlas_gen.h | $(B)
 	$(CROSS)gcc $(CFLAGS) -c $< -o $@
 $(B)/%.o: %.S | $(B)
 	$(CROSS)gcc $(CFLAGS) -c $< -o $@
-SRCS   := main.c scr.c rpc.c util.c esp_hal.c slip.c esp_rom.c bundle.c at.c detect.c flash.c ui.c
+SRCS   := main.c scr.c rpc.c util.c esp_hal.c slip.c esp_rom.c bundle.c at.c detect.c md5.c flash.c ui.c
 OBJS   := $(B)/crt0.o $(addprefix $(B)/,$(SRCS:.c=.o))
 $(B)/ef.elf: $(OBJS) link.ld
 	$(CROSS)gcc $(CFLAGS) -nostdlib -nostartfiles -T link.ld -Wl,--gc-sections -o $@ $(OBJS) -lgcc

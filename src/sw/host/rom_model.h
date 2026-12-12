@@ -16,7 +16,9 @@ typedef struct {
   const char *gmr;         // the lines of AT+GMR (before OK); 0: the AT firmware is silent at 115200
   const char *gmr_new;     // the lines of AT+GMR once the flash was written (0: as gmr)
   int die_after;           // > 0: the module stops answering after that many FLASH_DATA blocks
-  int bad_block;           // > 0: FLASH_DATA number bad_block - 1 fails its first try (a checksum error)
+  int bad_block;
+  uint32_t stub_entry;     // MEM_END to this entry starts the stub (OHAI); default: the esptool stub of the bundle
+  int md5_wrong;           // 1: SPI_FLASH_MD5 of the stub answers a wrong digest           // > 0: FLASH_DATA number bad_block - 1 fails its first try (a checksum error)
 } model_cfg_t;
 
 void model_init(const model_cfg_t *cfg);   // a defaults copy: model_cfg_default()
@@ -29,3 +31,7 @@ int model_commands(void);                  // the requests taken (with a valid f
 const uint8_t *model_flash(void);
 int model_flash_errors(void);              // writes outside the erased area, bad sequence numbers, checksum errors
 int model_written(void);                   // FLASH_DATA blocks taken
+int model_stub(void);                      // 1: the stub runs
+int model_fast(void);                      // 1: its uart is at 921600
+const uint8_t *model_iram(void);           // 0x40100000 .. +64 KB (MEM_DATA)
+const uint8_t *model_dram(void);           // 0x3FFE8000 .. 0x40000000

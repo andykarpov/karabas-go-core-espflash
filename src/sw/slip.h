@@ -2,7 +2,9 @@
 #pragma once
 #include <stdint.h>
 
-#define SLIP_MAX 1100   // the longest frame taken (a reply of the ROM / stub is far shorter)
+#ifndef SLIP_MAX
+#define SLIP_MAX 1100   // the longest frame taken (a reply of the ROM / stub is far shorter); model_pty: larger
+#endif
 
 int slip_encode(const uint8_t *in, int n, uint8_t *out);   // out needs 2 n + 2; returns its length
 
