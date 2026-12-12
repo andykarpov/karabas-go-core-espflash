@@ -12,6 +12,7 @@ typedef struct {
   int in_loader;           // 1: the ROM loader runs now (else silent until a reset with GPIO0 low)
   int dead;                // 1: no module (nothing ever answers)
   int no_gpio0;            // 1: GPIO0 not wired to the FPGA (a Mini G without the TP12 wire): boots its firmware
+  int booted;              // 1: the firmware reset the module before the core ran (Mini G): its boot log waits
   const char *gmr;         // the lines of AT+GMR (before OK); 0: the AT firmware is silent at 115200
 } model_cfg_t;
 

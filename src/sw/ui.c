@@ -113,7 +113,7 @@ static void loader_screen(void) {
 
 static void boot_row(int r) {
   char t[64], *p = t;
-  p = str_cpy(p, "boot mode:("); p = fmt_u(p, (uint32_t) det.boot_mode);
+  p = str_cpy(p, "boot mode:("); p = str_cpy(p, det.boot_txt);
   str_cpy(p, det.boot_mode == 1 ? ")  = UART loader, GPIO0 low" : det.boot_mode == 3 ? ")  = from flash, GPIO0 high" : ")");
   kv(r, "Boot log", t, C_TEXT);
 }

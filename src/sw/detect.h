@@ -9,7 +9,8 @@ typedef struct {
   esp_info_t info;
   char at_ver[24], sdk_ver[24];   // empty: not read
   int at_tried;     // AT+GMR was sent (Go / Mini always; Mini G only when the loader did not answer)
-  int boot_mode;    // N of "boot mode:(N," in the boot log, -1 unknown
+  int boot_mode;    // N of "boot mode:(N,M)" in the boot log, -1 unknown
+  char boot_txt[8]; // "N,M"
   int map;          // the layout to write: 2 (1 MB), 5 (2 MB and more), 0 cannot flash
 } det_result_t;
 

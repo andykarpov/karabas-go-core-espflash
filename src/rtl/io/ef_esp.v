@@ -12,7 +12,8 @@
         lost (the rx fifo of 2048 was full; the read clears it)
    1 W  CTL: bit 0 GPIO0 low (reset value 1: the module enters the ROM loader at its next reset), bit 1 RST low,
         bit 2 empty the rx fifo, bit 3 clear the Reset ESP request, bits 31..16 the bit time in clocks (reset 651 =
-        115200; 1002 = 74880, 81 = 921600; a new value is taken at the next start bit / byte)
+        115200, on the Mini G 1002 = 74880: the boot log of the reset the firmware makes at the core load waits in
+        the rx fifo, readable; 81 = 921600; a new value is taken at the next start bit / byte)
      R  bits 11..0 the bytes waiting, bit 16 UART_RX now, bit 17 a byte is being sent (or waits in the fifo),
         bits 21..20 BOARD, bit 22 the OSD item Reset ESP was triggered (sticky until bit 3 is written)
 
@@ -42,7 +43,7 @@ module ef_esp #(
 
 assign uart_cts = 1'b0;
 
-reg [15:0] bit_t = 16'd651;
+reg [15:0] bit_t = BOARD == 2'd2 ? 16'd1002 : 16'd651;   // Mini G: 74880 (below)
 reg [1:0] osd_s = 2'b00;
 reg reset_req = 1'b0;
 

@@ -129,6 +129,7 @@ module karabas_go_top (
 // (its outputs off)
 assign FLASH_CS_N         = 1'b1;
 // the module lines, open drain (pull-ups on the board): ef_esp below
+wire esp_gpio0, esp_rst;
 assign ESP_RESET_N        = esp_rst ? 1'b0 : 1'bZ;
 assign ESP_BOOT_N         = esp_gpio0 ? 1'b0 : 1'bZ;
 assign MIDI_RESET_N       = 1'b1;
@@ -137,7 +138,6 @@ assign FLASH_DI           = 1'b1;
 assign FLASH_SCK          = 1'b0;
 assign FLASH_WP_N         = 1'b1;
 assign FLASH_HOLD_N       = 1'b1;
-wire esp_gpio0, esp_rst;
 
 // system clocks
 wire clk_sys, clk_sys_pll, clk_8mhz, clk_cpu;

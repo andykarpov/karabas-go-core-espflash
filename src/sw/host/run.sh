@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 mkdir -p out
 SRCS="../main.c ../scr.c ../util.c ../ui.c ../detect.c ../at.c ../esp_rom.c ../slip.c ../bundle.c host.c rom_model.c"
 gcc -DHOST -O1 -Wall -Wno-unused-result -I.. -o out/host $SRCS
-S="${S:-found_go found_minig minig_nowire no_module at_silent flash_512k flash_unknown esp8285}"
+S="${S:-found_go found_minig minig_nowire no_module at_silent flash_512k flash_unknown esp8285 searching enter_note down_stub nowire_go}"
 fail=0
 for s in $S; do
   ./out/host $s out/$s.state || fail=1

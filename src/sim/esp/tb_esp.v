@@ -61,7 +61,7 @@ initial begin
 	check("gpio0 reset", g0, 1); check("rst reset", rst, 0); check("cts", cts, 0);
 	rdr(4'd1);
 	check("board", q[21:20], 2'd1); check("idle rx line", q[16], 1); check("reset_req", q[22], 0);
-	check("bit time reset", dut.bit_t, 651);
+	check("bit time reset", dut.bit_t, 651);   // BOARD 1 (Mini); the Mini G starts at 1002
 	// 115200: 40 bytes (the fifo of 64 on tx keeps up: we wait for room)
 	send_check(40, 8'h11);
 	// 74880

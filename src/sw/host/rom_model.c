@@ -37,6 +37,11 @@ void model_init(const model_cfg_t *c) {
   memset(spi, 0, sizeof spi);
   spi[0x1C / 4] = 0x80000040u; spi[0x24 / 4] = 0x70000003u;   // some USR / USR2 the ROM leaves
   for (int i = 0; i < cfg.garbage; i++) q((uint8_t) (0x30 + (i * 37) % 0x50));   // no C0, no DB
+  if (cfg.booted && !cfg.dead) {
+    qs74880(cfg.in_loader ? "\r\n ets Jan  8 2013,rst cause:2, boot mode:(1,7)\r\n\r\nwaiting for host\r\n"
+                          : "\r\n ets Jan  8 2013,rst cause:2, boot mode:(3,6)\r\n\r\nload 0x40100000, len 2408\r\n");
+    if (!cfg.in_loader && cfg.gmr) qs("\r\nready\r\n");
+  }
 }
 
 static int model_out_tag(void) { return oh == ot ? -1 : outq[oh++ & 0xFFFF]; }
