@@ -11,10 +11,12 @@ typedef struct {
   int garbage;             // bytes of noise (no C0) queued before the first reply
   int in_loader;           // 1: the ROM loader runs now (else silent until a reset with GPIO0 low)
   int dead;                // 1: no module (nothing ever answers)
+  int no_gpio0;            // 1: GPIO0 not wired to the FPGA (a Mini G without the TP12 wire): boots its firmware
+  const char *gmr;         // the lines of AT+GMR (before OK); 0: the AT firmware is silent at 115200
 } model_cfg_t;
 
 void model_init(const model_cfg_t *cfg);   // a defaults copy: model_cfg_default()
 model_cfg_t model_cfg_default(void);       // ESP-12 with 4 MB (0x1640EF), Espressif MAC 18:FE:34:12:34:56
 void model_in(uint8_t c);                  // a byte from the host
-int model_out(void);                       // a byte to the host, -1 none
+int model_out(void);                       // a byte to the host, -1 none (any speed)
 int model_commands(void);                  // the requests taken (with a valid frame)

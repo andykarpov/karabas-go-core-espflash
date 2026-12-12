@@ -3,11 +3,12 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p out
-SRCS="../main.c ../scr.c ../util.c host.c"
+SRCS="../main.c ../scr.c ../util.c ../ui.c ../detect.c ../at.c ../esp_rom.c ../slip.c ../bundle.c host.c rom_model.c"
 gcc -DHOST -O1 -Wall -Wno-unused-result -I.. -o out/host $SRCS
-S="${S:-empty}"
+S="${S:-found_go found_minig minig_nowire no_module at_silent flash_512k flash_unknown esp8285}"
+fail=0
 for s in $S; do
-  ./out/host $s out/$s.state
+  ./out/host $s out/$s.state || fail=1
   python3 ../tools/frame_model.py out/$s.state ../../roms out/$s.ppm
 done
 python3 - $S <<'PY'
@@ -27,3 +28,4 @@ for i, n in enumerate(names):
 sheet.save("out/sheet.png")
 PY
 echo "host: out/sheet.png"
+[ $fail = 0 ] && echo "host: all scenarios pass" || { echo "host: FAIL"; exit 1; }

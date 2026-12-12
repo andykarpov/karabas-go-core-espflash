@@ -10,6 +10,8 @@
 #include "../mmio.h"
 #include "../rpc.h"
 #include "../scr.h"
+#include "../detect.h"
+#include "rom_model.h"
 
 void app_init(void);
 void app_step(void);
@@ -49,13 +51,54 @@ static void write_state(const char *path) {
   fclose(f);
 }
 
+extern det_result_t det;
+extern int host_esp_board;
+int host_bundle_load(const char *path);
+
+#define GMR_OLD "AT version:1.2.0.0(Jul  1 2016 20:04:45)\r\nSDK version:1.5.4(baaeaebb)\r\ncompile time:Jul  1 2016 20:04:45"
+#define GMR_NEW "AT version:1.7.6.0(Jan 24 2022 08:56:02)\r\nSDK version:3.0.6-dev(072755c)\r\ncompile time:Jan 24 2022 08:56:02\r\nBin version(Wroom 02):1.7.6"
+
+static int fails;
+#define EXPECT(c) do { if (!(c)) { fprintf(stderr, "host %s: FAIL %s\n", sc, #c); fails++; } } while (0)
+
 int main(int argc, char **argv) {
   if (argc != 3) { fprintf(stderr, "host SCENARIO OUT.state\n"); return 2; }
   const char *sc = argv[1];
-  if (strcmp(sc, "empty") == 0) {
-    app_init();
-    for (int i = 0; i < 10; i++) app_step();
-  } else { fprintf(stderr, "unknown scenario %s\n", sc); return 2; }
+  if (host_bundle_load("../../roms/esp.bin")) { fprintf(stderr, "host: no roms/esp.bin\n"); return 2; }
+  model_cfg_t c = model_cfg_default();
+  int board = 1;   // RPC HW_ID: 1 Go, 2 Mini, 3 Mini G
+  if (!strcmp(sc, "found_go")) { c.in_loader = 0; c.gmr = GMR_OLD; }
+  else if (!strcmp(sc, "found_minig")) { board = 3; c.gmr = GMR_NEW; }
+  else if (!strcmp(sc, "minig_nowire")) { board = 3; c.in_loader = 0; c.no_gpio0 = 1; c.gmr = GMR_NEW; }
+  else if (!strcmp(sc, "no_module")) { board = 2; c.dead = 1; }
+  else if (!strcmp(sc, "at_silent")) { c.in_loader = 0; c.gmr = 0; }
+  else if (!strcmp(sc, "flash_512k")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0x1340C8; }
+  else if (!strcmp(sc, "flash_unknown")) { board = 2; c.in_loader = 0; c.gmr = GMR_OLD; c.jedec = 0xFFFFFF; }
+  else if (!strcmp(sc, "esp8285")) { board = 2; c.in_loader = 0; c.gmr = GMR_NEW; c.jedec = 0x1440C8; c.efuse[0] |= 1u << 4; }
+  else { fprintf(stderr, "unknown scenario %s\n", sc); return 2; }
+  host_board = board;
+  host_esp_board = board - 1;
+  model_init(&c);
+  app_init();
+  for (int i = 0; i < 10; i++) app_step();
+  if (!strcmp(sc, "found_go")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(!strcmp(det.at_ver, "1.2.0.0")); EXPECT(!strcmp(det.sdk_ver, "1.5.4"));
+    EXPECT(det.boot_mode == 1); EXPECT(det.map == 5); EXPECT(det.info.flash_mb == 4);
+  } else if (!strcmp(sc, "found_minig")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(!det.at_tried && !det.at_ver[0]); EXPECT(det.boot_mode == -1); EXPECT(det.map == 5);
+  } else if (!strcmp(sc, "minig_nowire")) {
+    EXPECT(det.state == DET_NOWIRE); EXPECT(!strcmp(det.at_ver, "1.7.6.0")); EXPECT(!strcmp(det.sdk_ver, "3.0.6"));
+  } else if (!strcmp(sc, "no_module")) {
+    EXPECT(det.state == DET_NONE); EXPECT(det.boot_mode == -1); EXPECT(!det.at_ver[0]);
+  } else if (!strcmp(sc, "at_silent")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(det.at_tried && !det.at_ver[0]); EXPECT(det.boot_mode == 1); EXPECT(det.map == 5);
+  } else if (!strcmp(sc, "flash_512k")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(det.info.flash_mb == 0); EXPECT(det.map == 0);
+  } else if (!strcmp(sc, "flash_unknown")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(det.map == 0);
+  } else if (!strcmp(sc, "esp8285")) {
+    EXPECT(det.state == DET_LOADER); EXPECT(det.info.is_8285); EXPECT(det.info.flash_mb == 1); EXPECT(det.map == 2);
+  }
   write_state(argv[2]);
-  return 0;
+  return fails ? 1 : 0;
 }

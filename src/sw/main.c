@@ -1,13 +1,14 @@
 // The program of the ESP Flash CPU (rtl/soc/ef_soc.v): the theme of the boot menu, the board, the keys, the frame of
 // the screens (docs/sketches/f0_*.png, approved 2026-12-12). The host build (host/) runs the same code on a fake board.
 #include "app.h"
+#include "esp_hal.h"
 #include "mmio.h"
 #include "rpc.h"
 #include "scr.h"
 #include "util.h"
 
 static uint8_t buf[RPC_MAX];
-char board_name[8] = "?", fw_build[9] = "?";
+char board_name[16] = "?", fw_build[9] = "?";
 
 static void dbg(const char *s) { while (*s) R_DBG = (uint8_t) *s++; }
 uint32_t now_ms(void) { return R_MS; }
@@ -86,17 +87,20 @@ void app_init(void) {
     if (rpc_call(RPC_SYS, 0, 0, 0, buf, sizeof(buf), &n, 1000) == RPC_OK && n >= 9) {
       for (int i = 0; i < 8; i++) fw_build[i] = (char) buf[i];
       fw_build[8] = 0;
-      str_cpy(board_name, buf[8] == 1 ? "Go" : buf[8] == 2 ? "Mini" : buf[8] == 3 ? "Mini G" : "?");
+      str_cpy(board_name, buf[8] == 1 ? "Go" : buf[8] == 2 ? "Mini rev C-F" : buf[8] == 3 ? "Mini G" : "?");
     }
   }
   scr_init();
-  draw_frame(0, "Ctrl+Alt+Backspace: exit");
+  ui_searching();
   kbdn = R_KBDN;
   dbg("ef: drawn\n");
+  ui_detect();
 }
 
 void app_step(void) {
-  next_key();
+  if (esp_reset_req()) ui_detect();   // the OSD item Reset ESP: the firmware (Mini G) or we reset it, look again
+  int k = next_key();
+  if (k) ui_key(k);
 }
 
 #ifndef HOST

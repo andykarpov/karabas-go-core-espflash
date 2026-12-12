@@ -6,7 +6,7 @@
 
 static model_cfg_t cfg;
 static slip_rx_t rx;
-static uint8_t outq[1 << 16];
+static uint16_t outq[1 << 16];   // byte | 0x100: sent at 74880 (the boot log)
 static unsigned oh, ot;   // head (next out), tail
 static uint32_t spi[0x20];   // the SPI registers 0x60000200 .. 0x6000027C
 static int ncmd;
@@ -26,6 +26,9 @@ model_cfg_t model_cfg_default(void) {
 
 static void q(uint8_t c) { outq[ot++ & 0xFFFF] = c; }
 static void qs(const char *s) { while (*s) q((uint8_t) *s++); }
+static void qs74880(const char *s) { while (*s) outq[ot++ & 0xFFFF] = 0x100 | (uint8_t) *s++; }
+static char atl[64];
+static int atn;
 
 void model_init(const model_cfg_t *c) {
   cfg = *c;
@@ -36,7 +39,8 @@ void model_init(const model_cfg_t *c) {
   for (int i = 0; i < cfg.garbage; i++) q((uint8_t) (0x30 + (i * 37) % 0x50));   // no C0, no DB
 }
 
-int model_out(void) { return oh == ot ? -1 : outq[oh++ & 0xFFFF]; }
+static int model_out_tag(void) { return oh == ot ? -1 : outq[oh++ & 0xFFFF]; }
+int model_out(void) { int c = model_out_tag(); return c < 0 ? c : c & 0xFF; }
 int model_commands(void) { return ncmd; }
 
 static uint32_t get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
@@ -93,8 +97,19 @@ static void request(const uint8_t *b, int n) {
   }
 }
 
+static void at_in(uint8_t c) {
+  if (c == '\r') return;
+  if (c != '\n') { if (atn < (int) sizeof atl - 1) atl[atn++] = (char) c; return; }
+  atl[atn] = 0; atn = 0;
+  if (!cfg.gmr) return;
+  if (!strcmp(atl, "AT+GMR")) { qs("AT+GMR\r\r\n"); qs(cfg.gmr); qs("\r\nOK\r\n"); }
+  else if (!strcmp(atl, "AT")) qs("AT\r\r\nOK\r\n");
+  else qs("\r\nERROR\r\n");
+}
+
 void model_in(uint8_t c) {
-  if (cfg.dead || !cfg.in_loader) return;
+  if (cfg.dead) return;
+  if (!cfg.in_loader) { at_in(c); return; }
   if (slip_feed(&rx, c)) request(rx.buf, rx.n);
 }
 
@@ -108,21 +123,24 @@ void esp_gpio0(int low) { g0_low = low; }
 
 void esp_rst(int low) {
   if (rst_low && !low && !cfg.dead) {   // released: the ROM boots (its log at 74880)
-    const char *log = g0_low ? "\r\n ets Jan  8 2013,rst cause:2, boot mode:(1,7)\r\n\r\n"
-                             : "\r\n ets Jan  8 2013,rst cause:2, boot mode:(3,7)\r\n\r\n";
-    if (baud == ESP_T74880) qs(log);
-    else for (const char *s = log; *s; s++) q((uint8_t) (0x80 | (*s & 0x3F)));   // read at another speed: noise, no C0 / DB
-    cfg.in_loader = g0_low;
+    int loader = g0_low && !cfg.no_gpio0;
+    qs74880(loader ? "\r\n ets Jan  8 2013,rst cause:2, boot mode:(1,7)\r\n\r\nwaiting for host\r\n"
+                   : "\r\n ets Jan  8 2013,rst cause:2, boot mode:(3,6)\r\n\r\nload 0x40100000, len 2408\r\n");
+    if (!loader && cfg.gmr) qs("\r\nready\r\n");
+    cfg.in_loader = loader;
     slip_rx_init(&rx);
+    atn = 0;
   }
   rst_low = low;
 }
 
 int esp_getc(void) {
   now_us += 2;
-  int c = model_out();
-  if (c >= 0 && baud != ESP_T115200 && baud != ESP_T74880) return (c * 13) & 0x7F;   // a wrong speed: noise
-  return c;
+  int c = model_out_tag();
+  if (c < 0) return c;
+  int at74880 = c >> 8;
+  if (at74880 != (baud == ESP_T74880)) return 0x80 | (c & 0x3F);   // read at another speed: noise, never C0 / DB
+  return c & 0xFF;
 }
 void esp_putc(uint8_t c) { now_us += 87; if (baud == ESP_T115200) model_in(c); }
 void esp_flush_rx(void) { oh = ot; }
