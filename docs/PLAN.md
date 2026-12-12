@@ -100,3 +100,6 @@ Mini G с проводком и Go на плате не проверялись (
 boot несжатым с правленым заголовком и своим MD5, остальное FLASH_DEFL_*, SPI_FLASH_MD5 каждой части) за 7 с,
 повторная проверка показала 1.7.6.0. Модель stub сверена с esptool (`esptool_stub_check.sh`: его stub, `write_flash -z
 --verify`). Mini G и Go на плате не проверялись.
+Ф4 готова (PR #5): README en / ru, картинки хотфикса (rev G: ножка 7 U20, TP12 нет; G2 / G3: TP12). **Выпущено 2026-12-12:**
+репозиторий публичный, karabas-go c36dc68 (cores.json, Utilities) + синхронизация ada6977 (26121205), зеркало karabas.uk
+(index.txt, sha256 совпал).
