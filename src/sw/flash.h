@@ -15,6 +15,8 @@ typedef struct {
   int code;                       // the ROM_E* of the failed command (0: none)
   uint16_t status;                // its ROM status bytes (ROM_ESTATUS)
   uint32_t seq;                   // the block of the part that failed
+  int md5_checked;                // way B: the parts whose MD5 matched
 } flash_result_t;
 
-void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res);
+void flash_rom(const det_result_t *d, flash_cb_t cb, flash_result_t *res);    // way A: ROM loader, 115200
+void flash_stub(const det_result_t *d, flash_cb_t cb, flash_result_t *res);   // way B: esptool stub, 921600, MD5

@@ -36,3 +36,17 @@ uint32_t rom_erase_size(uint32_t off, uint32_t size);   // what to ask FLASH_BEG
 int rom_flash_begin(uint32_t off, uint32_t size);       // size: the bytes to write; 0 ok
 int rom_flash_block(const uint8_t *blk, uint32_t seq);  // up to 3 tries; 0 ok
 int rom_run_user(void);                                 // FLASH_BEGIN(0, 0) + FLASH_END(1): no reply wanted
+
+// way B: the esptool stub (docs/PROTOCOL.md). MEM_* load it into the RAM through the ROM (blocks up to ROM_BLOCK);
+// MEM_END(entry) starts it, it says "OHAI". Then its own commands; it acks a data block at once and reports a
+// failed write with the next command
+int rom_mem_begin(uint32_t addr, uint32_t size, uint32_t blocks);
+int rom_mem_block(const uint8_t *d, uint32_t len, uint32_t seq);
+int rom_mem_end(uint32_t entry);                        // the ROM may not answer: no error then
+int rom_wait_ohai(uint32_t timeout_ms);                 // 0: the stub greeted
+int stub_baud(uint32_t new_baud, uint32_t old_baud);    // CHANGE_BAUDRATE; the caller switches its side after
+int stub_flash_begin(uint32_t off, uint32_t size);      // plain blocks (rom_flash_block): no erase bug in the stub
+int stub_defl_begin(uint32_t off, uint32_t size, uint32_t zsize);   // size raw, zsize deflated (ROM_BLOCK blocks)
+int stub_defl_block(const uint8_t *d, uint32_t len, uint32_t seq);
+int stub_md5(uint32_t off, uint32_t len, uint8_t md5[16]);           // waits for the writes before it
+void stub_run_user(void);                               // RUN_USER_CODE: no reply

@@ -3,9 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p out
-SRCS="../main.c ../scr.c ../util.c ../ui.c ../detect.c ../flash.c ../at.c ../esp_rom.c ../slip.c ../bundle.c host.c rom_model.c"
-gcc -DHOST -O1 -Wall -Wno-unused-result -I.. -o out/host $SRCS
-S="${S:-found_go found_minig minig_nowire no_module at_silent flash_512k flash_unknown esp8285 searching enter_note down_stub nowire_go flashing flash_done flash_cut flash_oldver}"
+SRCS="../main.c ../scr.c ../util.c ../ui.c ../detect.c ../flash.c ../at.c ../esp_rom.c ../slip.c ../bundle.c host.c rom_model.c ../md5.c"
+gcc -DHOST -O1 -Wall -Wno-unused-result -I.. -o out/host $SRCS -lz
+S="${S:-found_go found_minig minig_nowire no_module at_silent flash_512k flash_unknown esp8285 searching down_stub nowire_go flashing flash_done flash_cut flash_oldver stub_flashing stub_done stub_md5}"
 fail=0
 for s in $S; do
   ./out/host $s out/$s.state || fail=1

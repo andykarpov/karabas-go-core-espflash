@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 B=../build/host
 mkdir -p $B
-gcc -std=gnu11 -O1 -Wall -Wextra -DHOST -o $B/model_pty model_pty.c rom_model.c ../slip.c
+gcc -std=gnu11 -O1 -Wall -Wextra -DHOST -o $B/model_pty model_pty.c rom_model.c ../slip.c ../md5.c -lz -DSLIP_MAX=0x4100
 ESPTOOL=${ESPTOOL:-/opt/esptool/esptool.py}
 # a python with pyserial (the system one has none here): PY=... to override
 PY=${PY:-$(for p in python3 $HOME/.platformio/penv/bin/python3 $HOME/.venvs/litex/bin/python3; do $p -c "import serial" 2>/dev/null && { echo $p; break; }; done)}

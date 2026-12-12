@@ -110,7 +110,7 @@ static void loader_screen(void) {
   scr_button(2, 17, 40, "Flash: ROM loader, 115200", b0, fg, 1, -2);
   scr_text(44, 17, "about 1 min, our code only", C_DIM, C_NONE);
   scr_button(2, 19, 40, "Flash: esptool stub, 921600", b1, fg, 1, -2);
-  scr_text(44, 19, "about 15 s, MD5 check", C_DIM, C_NONE);
+  scr_text(44, 19, "about 10 s, MD5 check", C_DIM, C_NONE);
   if (note) scr_text(2, 22, note, C_RUN, C_NONE);
 }
 
@@ -181,12 +181,14 @@ static void flash_progress(const char *part, uint32_t addr, uint32_t done, uint3
 }
 
 static void flashing_screen(void) {
-  draw_frame("Do not switch the board off and do not press keys", "Flashing takes about a minute");
+  draw_frame("Do not switch the board off and do not press keys",
+             sel ? "Flashing takes about 10 seconds" : "Flashing takes about a minute");
   scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
   scr_pill(10, 8, "RUN ", C_RUN);
-  scr_text(17, 8, "writing AT 1.7.6 through the ROM loader at 115200", C_DIM, C_NONE);
+  scr_text(17, 8, sel ? "writing AT 1.7.6 through the esptool stub at 921600" : "writing AT 1.7.6 through the ROM loader at 115200",
+           C_DIM, C_NONE);
   kv(10, "Writing", "", C_TEXT);
-  kv(11, "Done", "", C_TEXT);
+  kv(11, sel ? "Sent" : "Done", "", C_TEXT);
 }
 
 static void result_screen(void) {
@@ -196,7 +198,9 @@ static void result_screen(void) {
   char t[64], *p;
   scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
   scr_pill(10, 8, fres.ok ? "DONE" : "FAIL", fres.ok ? C_PASS : C_FAIL);
-  scr_text(17, 8, fres.ok ? "flashed, the new firmware answers" : fres.err, fres.ok ? C_DIM : C_TEXT, C_NONE);
+  scr_text(17, 8, fres.ok ? (fres.md5_checked ? "flashed, MD5 of every part ok, the new firmware answers"
+                                               : "flashed, the new firmware answers") : fres.err,
+           fres.ok ? C_DIM : C_TEXT, C_NONE);
   int r = 10;
   if (fres.at_ver[0]) {
     p = str_cpy(t, "AT "); p = str_cpy(p, fres.at_ver); p = str_cpy(p, "  SDK "); str_cpy(p, fres.sdk_ver);
@@ -228,7 +232,7 @@ int host_flash_ok(void) { return flashed && fres.ok; }
 
 static void do_flash(void) {
   flashing_screen();
-  flash_rom(&det, flash_progress, &fres);
+  if (sel) flash_stub(&det, flash_progress, &fres); else flash_rom(&det, flash_progress, &fres);
   esp_reset_req();   // a Reset ESP during the writing is not a new check
   flashed = 1;
   result_screen();
@@ -257,7 +261,6 @@ void ui_key(int k) {
   if (flashable && (k == K_UP || k == K_DOWN)) { sel ^= 1; note = 0; ui_show(); }
   else if (k == K_ENTER) {
     if (!flashable) ui_detect();
-    else if (sel == 0) do_flash();
-    else { note = "The esptool stub way comes in the next build of the core."; ui_show(); }
+    else do_flash();
   }
 }
