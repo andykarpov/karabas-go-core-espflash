@@ -5,7 +5,7 @@
 
  The computer of ESP Flash (docs/PLAN.md): VexRiscv (rv32im, I$ 4K, D$ 4K, wishbone; the
  netlist of karabas-go-core-menu / doom as it is) with its program and data in block RAM. Nothing of
- the UI is in the SRAM or the SDRAM: they are free for the tests. One clock (clk, 75 MHz). After
+ the UI is in the SRAM or the SDRAM (the SRAM holds the firmware bundle, ef_img). One clock (clk, 75 MHz). After
  menu_soc.v of karabas-go-core-menu.
 
  Memory map of the CPU (sw/mmio.h):
@@ -36,8 +36,9 @@
 
  Loader (kg_mcu2 LD_*, kind 0, the ROMs of espflash.kg): a byte per write, by address: below
  0x100000 the RAM (while the CPU is held in reset), 0x100000 the 1-bit atlas, 0x110000 the 4-bit
- atlas of bt_tiles. The CPU is held in reset while anything loads and until the first load has
- ended (no program before it); ld_ready is always 1 (a write takes one clock).
+ atlas of bt_tiles, 0x400000..0x7FFFFF the firmware bundle (img_ld_wr to ef_img, in the SRAM). The CPU is held in
+ reset while anything loads and until the first load has ended (no program before it); ld_ready = img_ld_ready (the
+ top sets CAPS bit 4 of kg_mcu2: the core drives LD_READY).
 */
 module ef_soc #(
 	parameter MS_DIV = 17'd75000,         // clocks per millisecond
@@ -58,6 +59,8 @@ module ef_soc #(
 	input wire [7:0] ld_data,
 	input wire ld_wr,
 	output wire ld_ready,
+	output wire img_ld_wr,                // a byte of the bundle for ef_img (ld_addr[21:0], ld_data)
+	input wire img_ld_ready,
 
 	// HID (kg_mcu2)
 	input wire [55:0] kbd,
@@ -112,7 +115,7 @@ module ef_soc #(
 reg loaded = 1'b0;                    // a program came (the end of a kind 0 load)
 reg cpu_reset = 1'b1;
 assign cpu_run = ~cpu_reset;
-assign ld_ready = 1'b1;
+assign ld_ready = img_ld_ready;           // the RAM and the atlases take a byte in a clock; ef_img in about four
 always @(posedge clk) begin
 	if (reset) loaded <= 1'b0;
 	else if (ld_end && ld_kind == 2'd0) loaded <= 1'b1;
@@ -122,6 +125,7 @@ end
 wire ld_k0 = ld_wr && ld_kind == 2'd0;
 wire ld_ram = ld_k0 && ld_addr[31:20] == 12'd0;
 wire ld_atl = ld_k0 && ld_addr[31:20] == 12'd1;
+assign img_ld_wr = ld_k0 && ld_addr[31:22] == 10'd1;   // 0x400000..0x7FFFFF: the firmware bundle (ef_img)
 
 // ------------------------------------------------------------------ CPU
 

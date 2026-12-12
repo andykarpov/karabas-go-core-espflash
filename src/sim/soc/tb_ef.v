@@ -60,7 +60,7 @@ wire [17:0] cell_rd;
 ef_soc soc (
 	.clk(clk_cpu), .reset(reset),
 	.ld_kind(2'd0), .ld_active(ld_active), .ld_end(ld_end), .ld_addr(ld_addr), .ld_data(ld_data),
-	.ld_wr(ld_wr), .ld_ready(),
+	.ld_wr(ld_wr), .ld_ready(), .img_ld_wr(), .img_ld_ready(1'b1),
 	.kbd(kbd), .kbd_wr(kbd_wr), .ms_x(ms_x), .ms_y(ms_y), .ms_z(8'd0), .ms_b(8'd0), .ms_wr(ms_wr),
 	.joy_l(16'd0), .joy_r(16'd0),
 	.cell_we(cell_we), .cell_a(cell_a), .cell_wd(cell_wd), .cell_rd(cell_rd),
