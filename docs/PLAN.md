@@ -28,12 +28,13 @@ Espressif) кончается «Update failed, firmware is kept». Причин�
 |---|---|---|---|
 | Go (все ревизии, rev C тоже) | FPGA K5 `~ESP_BOOT` + подтяжка | FPGA K6 `~ESP_RESET` | ядро: K5 = 0, импульс K6 |
 | Mini C, D, F, F3 | FPGA K5 + R52 | FPGA K6 | то же |
-| Mini G (G, G2, G3) | нет (только R52) | RP2040 GPIO29 | хотфикс: GPIO0 -> TP12 |
+| Mini G (G, G2, G3) | нет (только R52) | RP2040 GPIO29 | хотфикс: GPIO0 -> TP12 (G2, G3) / U20 ножка 7 (G) |
 
 - Go rev C: K6 сбрасывает ещё и ESP32 (EN). Безвредно.
 - Mini G хотфикс: провод через резистор 300-470 Ом (на случай, если модуль сам выведет GPIO0) от GPIO0
   модуля (U17 ножка 18 или площадка 1 резистора R52) на **TP12**
-  (FPGA P12, `CONF_IO3` / FLASH_HOLD_N), запасной TP11 (N12, FLASH_WP_N). Все ядра Mini G держат
+  (FPGA P12, `CONF_IO3` / FLASH_HOLD_N), запасной TP11 (N12, FLASH_WP_N). **Rev G: TP11 / TP12 нет** (Ф4, история
+  karabas-mini-pcb: тестпоинты с G2), `CONF_IO3` там идёт только на ножку 7 (HOLD#) флешки U20 (SOIC-8): провод на неё. Все ядра Mini G держат
   FLASH_WP_N / FLASH_HOLD_N = 1 (проверено по 61 top), то есть GPIO0 = 1 = обычная загрузка; до
   конфигурации FPGA ножки подтянуты. Только это ядро опускает линию в 0.
 - Сброс на Mini G делает прошивка RP2040 (`board_reset_peripherals()`) при загрузке каждого ядра, уже
