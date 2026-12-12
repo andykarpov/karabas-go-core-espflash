@@ -123,7 +123,7 @@ static void boot_row(int r) {
 
 static void nowire_screen(void) {
   int ming = esp_board() == 2;
-  draw_frame(ming ? "The other cores keep TP12 high: the module boots as before" : 0, FOOT_AGAIN);
+  draw_frame(ming ? "The other cores keep that line high: the module boots as before" : 0, FOOT_AGAIN);
   char t[64];
   scr_text(2, 8, "Module", C_TEXT_A, C_NONE);
   scr_pill(10, 8, "FAIL", C_FAIL);
@@ -132,9 +132,10 @@ static void nowire_screen(void) {
   if (det.boot_mode >= 0) boot_row(r++);
   fw_text(t); kv(r, "Firmware", t, C_TEXT);
   if (ming) {
-    scr_text(2, 14, "Mini G has no GPIO0 line to the FPGA. Hotfix: one wire", C_TEXT, C_NONE);
+    scr_text(2, 14, "Mini G has no GPIO0 line to the FPGA. Hotfix: a wire with 330 ohm in it", C_TEXT, C_NONE);
     scr_text(2, 15, "from GPIO0 of the module (U17 pin 18, or R52 pad 1)", C_TEXT, C_NONE);
-    scr_text(2, 16, "to test point TP12. See the README of the core.", C_TEXT, C_NONE);
+    scr_text(2, 16, "to TP12 (rev G2, G3) or to pin 7 of U20 (rev G).", C_TEXT, C_NONE);
+    scr_text(2, 17, "Pictures: README of the core (github.com/andykarpov).", C_TEXT, C_NONE);
   } else {
     scr_text(2, 14, "GPIO0 was held low at the reset, yet the module booted its", C_TEXT, C_NONE);
     scr_text(2, 15, "firmware: its GPIO0 pin does not follow the line of the board.", C_TEXT, C_NONE);
